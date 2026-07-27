@@ -1,7 +1,7 @@
 const STORAGE_KEY = "browser-arcade-high-scores-v1";
 const SETTINGS_KEY = "browser-arcade-settings-v1";
 const SPACE_UPGRADE_BREAK_COOLDOWN_MS = 25000;
-const BUILD_VERSION = "20260413a";
+const BUILD_VERSION = "20260725b";
 const NEW_GAME_IDS = ["dash", "glow", "ring", "laser", "steps", "storm", "panic", "swap"];
 const DIFFICULTY_PRESETS = {
   chill: {
@@ -14288,6 +14288,7 @@ function createBalanceBeamGame() {
 }
 
 function createSpinSafeGame() {
+  const frameStep = 1000 / 60;
   let shell;
   let ctx;
   let running = false;
@@ -14299,6 +14300,7 @@ function createSpinSafeGame() {
   let lives = 3;
   let waiting = false;
   let resumeTimeout = null;
+  let lastFrameTime = 0;
 
   function getConfig() {
     if (appState.difficulty === "chill") return { zoneSize: 0.9, speed: 0.028, lives: 4 };
@@ -14308,12 +14310,13 @@ function createSpinSafeGame() {
     return { zoneSize: 0.6, speed: 0.041, lives: 3 };
   }
 
-  function setupRound() {
+  function setupRound(announce = false) {
     zoneAngle = Math.random() * Math.PI * 2;
     needleAngle = Math.random() * Math.PI * 2;
     speed = getConfig().speed + (round - 1) * 0.003;
     waiting = false;
     updateHud();
+    if (announce) setStatus("Wait for the zone");
   }
 
   function updateHud() {
@@ -14363,7 +14366,7 @@ function createSpinSafeGame() {
       setScore(appState.score + 20);
       setStatus("Locked in");
       resumeTimeout = window.setTimeout(() => {
-        setupRound();
+        setupRound(true);
       }, 450);
     } else {
       lives -= 1;
@@ -14373,7 +14376,7 @@ function createSpinSafeGame() {
       }
       setStatus("Too early");
       resumeTimeout = window.setTimeout(() => {
-        setupRound();
+        setupRound(true);
       }, 500);
     }
     updateHud();
@@ -14402,9 +14405,13 @@ function createSpinSafeGame() {
     ctx.strokeStyle = waiting ? "#fbbf24" : "#e2e8f0";
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.moveTo(0, 18);
-    ctx.lineTo(0, -120);
+    ctx.moveTo(18, 0);
+    ctx.lineTo(120, 0);
     ctx.stroke();
+    ctx.fillStyle = waiting ? "#fbbf24" : "#e2e8f0";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
     if (!running) {
@@ -14414,19 +14421,22 @@ function createSpinSafeGame() {
       ctx.textAlign = "center";
       ctx.font = "700 30px Trebuchet MS";
       ctx.fillText("Spin Safe", 210, 188);
-      ctx.font = "18px Trebuchet MS";
-      ctx.fillText("Press Space when the needle enters the green zone", 210, 220);
+      ctx.font = "17px Trebuchet MS";
+      ctx.fillText("Press Space, Enter, or tap", 210, 220);
+      ctx.fillText("when the needle reaches green", 210, 244);
     }
   }
 
-  function frame() {
+  function frame(timestamp) {
     if (!running) {
       draw();
       return;
     }
     animationId = requestAnimationFrame(frame);
+    const delta = lastFrameTime ? Math.min(50, timestamp - lastFrameTime) : 0;
+    lastFrameTime = timestamp;
     if (!waiting) {
-      needleAngle = normalize(needleAngle + speed);
+      needleAngle = normalize(needleAngle + speed * (delta / frameStep));
     }
     draw();
   }
@@ -14437,7 +14447,7 @@ function createSpinSafeGame() {
     tagline: "Stop inside the zone",
     subtitle: "A quick timing game where the safe arc keeps getting meaner.",
     description: "Press at the right time to stop the spinning needle inside the green zone.",
-    controls: "Press Space or Enter to stop the needle.",
+    controls: "Press Space or Enter, or tap the dial, to stop the needle.",
     getLevelText: () => String(round),
     mount(stage) {
       stage.innerHTML = "";
@@ -14453,19 +14463,22 @@ function createSpinSafeGame() {
       shell.canvas.width = 420;
       shell.canvas.height = 420;
       ctx = shell.canvas.getContext("2d");
+      shell.canvas.addEventListener("pointerdown", stopNeedle);
       resetState();
     },
     start() {
       if (running) return;
       clearAutoReset();
       running = true;
+      lastFrameTime = 0;
       setStatus("Wait for the zone");
-      frame();
+      animationId = requestAnimationFrame(frame);
     },
     reset() {
       running = false;
       if (animationId) cancelAnimationFrame(animationId);
       animationId = null;
+      lastFrameTime = 0;
       resetState();
       setStatus("Ready");
     },
@@ -14473,6 +14486,7 @@ function createSpinSafeGame() {
       running = false;
       if (animationId) cancelAnimationFrame(animationId);
       animationId = null;
+      lastFrameTime = 0;
       if (resumeTimeout) clearTimeout(resumeTimeout);
       resumeTimeout = null;
     },
@@ -17631,10 +17645,13 @@ function createSwapSortGame() {
 }
 
 function createDashCubeGame() {
+  const frameStep = 1000 / 60;
   let shell;
   let ctx;
   let animationId = null;
   let running = false;
+  let frameAccumulator = 0;
+  let lastFrameTime = 0;
   let distance = 0;
   let stageLevel = 1;
   let player;
@@ -17861,6 +17878,8 @@ function createDashCubeGame() {
 
   function resetState() {
     running = false;
+    frameAccumulator = 0;
+    lastFrameTime = 0;
     distance = 0;
     stageLevel = 1;
     spawnTimer = 0;
@@ -17876,6 +17895,7 @@ function createDashCubeGame() {
     setScore(0);
     resetPlayer();
     updateCourseUi();
+    updateHud();
     draw();
   }
 
@@ -18674,7 +18694,7 @@ function createDashCubeGame() {
     }
   }
 
-  function frame() {
+  function frame(timestamp) {
     if (!running) {
       updateParticles();
       draw();
@@ -18682,8 +18702,14 @@ function createDashCubeGame() {
       return;
     }
     animationId = window.requestAnimationFrame(frame);
-    update();
-    updateParticles();
+    const delta = lastFrameTime ? Math.min(100, timestamp - lastFrameTime) : 0;
+    lastFrameTime = timestamp;
+    frameAccumulator += delta;
+    while (frameAccumulator >= frameStep && running) {
+      update();
+      updateParticles();
+      frameAccumulator -= frameStep;
+    }
     draw();
   }
 
@@ -18769,13 +18795,17 @@ function createDashCubeGame() {
       }
       clearAutoReset();
       running = true;
+      frameAccumulator = 0;
+      lastFrameTime = 0;
       setStatus(`${getSelectedCourse().label} live`);
-      frame();
+      animationId = window.requestAnimationFrame(frame);
     },
     reset() {
       running = false;
       if (animationId) cancelAnimationFrame(animationId);
       animationId = null;
+      frameAccumulator = 0;
+      lastFrameTime = 0;
       resetState();
       setStatus("Ready");
     },
@@ -18783,6 +18813,8 @@ function createDashCubeGame() {
       running = false;
       if (animationId) cancelAnimationFrame(animationId);
       animationId = null;
+      frameAccumulator = 0;
+      lastFrameTime = 0;
     },
     onKeyDown(event) {
       if ([" ", "ArrowUp", "w", "W"].includes(event.key)) {

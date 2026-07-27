@@ -655,7 +655,6 @@ select {
 
 .canvas-card {
   width: 100%;
-  aspect-ratio: 16 / 9;
   border-radius: 22px;
   background: #06101d;
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -663,14 +662,13 @@ select {
 }
 
 .canvas-card.square {
-  aspect-ratio: 1 / 1;
-  max-width: 680px;
+  max-width: 520px;
   margin: 0 auto;
 }
 
 .canvas-card canvas {
   width: 100%;
-  height: 100%;
+  height: auto;
   display: block;
 }
 
